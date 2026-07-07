@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sequência Secreta — TI Team Senac</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<!-- Firebase (Realtime Database) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+  :root{
+    --bg:#070B14;
+    --panel:#0D1526;
+    --line:rgba(120,200,255,.18);
+    --text:#DCE9F7;
+    --dim:#7B8DA6;
+    --laranja:#FF7A1A;
+    --azul:#2E9BFF;
+    --amarelo:#FFD23C;
+    --ok:#3DF0A8;
+    --erro:#FF4D6D;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Space Grotesk',system-ui,sans-serif;
+    min-height:100dvh;
+    display:flex;flex-direction:column;
+    overflow-x:hidden;position:relative;
+  }
+  body::before{
+    content:"";position:fixed;inset:0;
+    background:
+      linear-gradient(rgba(46,155,255,.05) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(46,155,255,.05) 1px,transparent 1px);
+    background-size:44px 44px;
+    mask-image:radial-gradient(ellipse 90% 70% at 50% 30%,#000 40%,transparent 100%);
+    pointer-events:none;
+  }
+  body::after{
+    content:"";position:fixed;inset:0;
+    background:radial-gradient(ellipse 60% 40% at 50% 0%,rgba(46,155,255,.10),transparent 70%);
+    pointer-events:none;
+  }
+
+  header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:16px 22px;border-bottom:1px solid var(--line);
+    position:relative;z-index:2;gap:10px;flex-wrap:wrap;
+  }
+  .logo{
+    font-family:'Chakra Petch',sans-serif;
+    font-weight:700;font-size:15px;letter-spacing:.28em;text-transform:uppercase;
+  }
+  .logo em{font-style:normal;color:var(--azul)}
+  .session-tag{
+    font-family:'Chakra Petch',monospace;
+    font-size:11px;letter-spacing:.18em;color:var(--dim);
+    border:1px solid var(--line);padding:5px 10px;border-radius:4px;
+    text-transform:uppercase;
+  }
+
+  main{
+    flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:32px 18px 90px;position:relative;z-index:2;width:100%;
+  }
+  .screen{display:none;width:100%;max-width:560px;text-align:center}
+  .screen.active{display:block}
+
+  h1{
+    font-family:'Chakra Petch',sans-serif;
+    font-size:clamp(22px,5vw,34px);
+    font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+    margin-bottom:6px;
+  }
+  .sub{color:var(--dim);font-size:14px;margin-bottom:34px;letter-spacing:.04em;line-height:1.6}
+
+  /* ---- círculos ---- */
+  .circles{
+    display:flex;gap:clamp(18px,6vw,42px);
+    justify-content:center;align-items:center;
+    margin:10px 0 34px;flex-wrap:wrap;
+  }
+  .core{
+    --c:#fff;
+    width:clamp(88px,24vw,120px);height:clamp(88px,24vw,120px);
+    border-radius:50%;border:none;cursor:pointer;position:relative;
+    background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--c) 100%,white 25%),var(--c) 55%,color-mix(in srgb,var(--c) 55%,black 45%));
+    box-shadow:0 0 24px color-mix(in srgb,var(--c) 55%,transparent),inset 0 -8px 18px rgba(0,0,0,.35);
+    transition:transform .12s ease,box-shadow .2s ease;
+    outline-offset:6px;
+  }
+  .core:focus-visible{outline:2px solid var(--text)}
+  .core:active{transform:scale(.93)}
+  .core::before{
+    content:"";position:absolute;inset:-12px;border-radius:50%;
+    border:1px dashed color-mix(in srgb,var(--c) 55%,transparent);
+    animation:spin 9s linear infinite;
+  }
+  .core::after{
+    content:attr(data-label);
+    position:absolute;left:50%;bottom:-32px;transform:translateX(-50%);
+    font-family:'Chakra Petch',sans-serif;font-size:11px;letter-spacing:.24em;
+    text-transform:uppercase;color:var(--dim);
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .core.laranja{--c:var(--laranja)}
+  .core.azul{--c:var(--azul)}
+  .core.amarelo{--c:var(--amarelo)}
+  .core.hit{animation:pulse .45s ease}
+  .core.miss{animation:shake .35s ease}
+  @keyframes pulse{50%{box-shadow:0 0 60px var(--c),inset 0 -8px 18px rgba(0,0,0,.35)}}
+  @keyframes shake{25%{transform:translateX(-7px)}50%{transform:translateX(7px)}75%{transform:translateX(-4px)}}
+
+  /* ---- decodificador ---- */
+  .decoder{display:flex;gap:14px;justify-content:center;margin:26px 0 20px}
+  .slot{
+    width:52px;height:52px;border-radius:8px;
+    border:1px solid var(--line);background:rgba(255,255,255,.02);
+    display:flex;align-items:center;justify-content:center;
+    font-family:'Chakra Petch',sans-serif;font-size:12px;color:var(--dim);
+  }
+  .slot .dot{width:26px;height:26px;border-radius:50%;display:none}
+  .slot.filled .dot{display:block;box-shadow:0 0 14px currentColor}
+  .slot.filled span{display:none}
+
+  .feedback{
+    min-height:52px;
+    font-family:'Chakra Petch',sans-serif;
+    font-size:15px;letter-spacing:.10em;text-transform:uppercase;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .feedback.ok{color:var(--ok)}
+  .feedback.erro{color:var(--erro)}
+  .attempts{
+    font-family:'Chakra Petch',sans-serif;font-size:11px;letter-spacing:.2em;
+    color:var(--dim);text-transform:uppercase;margin-top:6px;
+  }
+
+  /* ---- aguardando / vitória ---- */
+  .radar{
+    width:110px;height:110px;border-radius:50%;
+    border:1px solid var(--line);
+    margin:0 auto 28px;position:relative;overflow:hidden;
+  }
+  .radar::before{
+    content:"";position:absolute;inset:0;border-radius:50%;
+    background:conic-gradient(from 0deg,rgba(46,155,255,.5),transparent 70deg);
+    animation:spin 2.4s linear infinite;
+  }
+  .radar::after{
+    content:"";position:absolute;inset:38%;border-radius:50%;
+    background:var(--azul);box-shadow:0 0 18px var(--azul);
+  }
+  .win-title{
+    font-family:'Chakra Petch',sans-serif;
+    font-size:clamp(26px,6vw,40px);letter-spacing:.16em;text-transform:uppercase;
+    background:linear-gradient(90deg,var(--laranja),var(--amarelo),var(--azul));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    margin-bottom:12px;
+  }
+  .win-stats{display:flex;gap:14px;justify-content:center;margin:18px 0 28px;flex-wrap:wrap}
+  .stat{
+    border:1px solid var(--line);border-radius:8px;padding:12px 20px;min-width:120px;
+    background:rgba(255,255,255,.02);
+  }
+  .stat b{display:block;font-family:'Chakra Petch',sans-serif;font-size:22px;letter-spacing:.06em}
+  .stat span{font-size:11px;color:var(--dim);letter-spacing:.16em;text-transform:uppercase}
+  .waiting-note{
+    font-family:'Chakra Petch',sans-serif;font-size:12px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--dim);
+    display:flex;align-items:center;justify-content:center;gap:10px;
+  }
+  .waiting-note::before{
+    content:"";width:8px;height:8px;border-radius:50%;background:var(--amarelo);
+    box-shadow:0 0 10px var(--amarelo);animation:blink 1.4s ease infinite;
+  }
+  @keyframes blink{50%{opacity:.25}}
+
+  /* ---- botões ---- */
+  .btn{
+    font-family:'Chakra Petch',sans-serif;
+    font-size:13px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--text);background:transparent;
+    border:1px solid var(--azul);
+    padding:13px 26px;border-radius:6px;cursor:pointer;
+    transition:background .15s,box-shadow .15s;
+  }
+  .btn:hover{background:rgba(46,155,255,.12);box-shadow:0 0 18px rgba(46,155,255,.35)}
+  .btn.ghost{border-color:var(--line);color:var(--dim)}
+  .btn.ghost:hover{background:rgba(255,255,255,.04);box-shadow:none;color:var(--text)}
+  .btn-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+  .btn:disabled{opacity:.4;cursor:wait}
+
+  /* ---- admin ---- */
+  .admin-link{
+    background:none;border:none;cursor:pointer;
+    font-family:'Chakra Petch',sans-serif;font-size:10px;letter-spacing:.24em;
+    text-transform:uppercase;color:var(--dim);
+    padding:5px 10px;border:1px solid transparent;border-radius:4px;
+  }
+  .admin-link:hover{border-color:var(--line);color:var(--text)}
+  .admin-card{
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:28px 24px;text-align:left;
+    box-shadow:0 0 40px rgba(46,155,255,.06);
+  }
+  .admin-card + .admin-card{margin-top:16px}
+  .card-label{
+    font-family:'Chakra Petch',sans-serif;font-size:11px;letter-spacing:.24em;
+    text-transform:uppercase;color:var(--dim);margin-bottom:14px;
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  }
+  .card-label::before{content:"";width:8px;height:8px;background:var(--azul);border-radius:2px;box-shadow:0 0 8px var(--azul)}
+  .seq-view{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .seq-chip{
+    display:flex;align-items:center;gap:8px;
+    border:1px solid var(--line);border-radius:6px;padding:8px 14px;
+    font-family:'Chakra Petch',sans-serif;font-size:13px;letter-spacing:.08em;text-transform:uppercase;
+  }
+  .seq-chip .dot{width:16px;height:16px;border-radius:50%;box-shadow:0 0 10px currentColor}
+  .seq-arrow{color:var(--dim);font-size:16px}
+  .link-box{display:flex;gap:10px;margin-top:6px;flex-wrap:wrap}
+  .link-box input{
+    flex:1;min-width:200px;
+    background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:6px;
+    color:var(--text);padding:11px 12px;font-family:monospace;font-size:12px;
+  }
+  #qrbox{background:#fff;padding:14px;border-radius:10px;width:fit-content;margin:14px auto 0}
+  .hint{font-size:12px;color:var(--dim);margin-top:12px;line-height:1.5}
+  .pin-box{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .pin-box input{
+    background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:6px;
+    color:var(--text);padding:12px 14px;font-family:'Chakra Petch',sans-serif;
+    font-size:14px;letter-spacing:.3em;text-transform:uppercase;text-align:center;width:200px;
+  }
+  .pin-error{color:var(--erro);font-size:12px;margin-top:12px;min-height:16px;letter-spacing:.08em}
+  code{
+    background:rgba(255,255,255,.06);padding:2px 6px;border-radius:4px;
+    font-size:12px;color:var(--amarelo);
+  }
+
+  footer{
+    position:fixed;right:16px;bottom:12px;z-index:3;
+    font-family:'Chakra Petch',sans-serif;
+    font-size:11px;letter-spacing:.2em;text-transform:uppercase;
+    color:var(--dim);border:1px solid var(--line);
+    padding:6px 12px;border-radius:4px;
+    background:rgba(7,11,20,.7);backdrop-filter:blur(4px);
+  }
+  footer em{font-style:normal;color:var(--amarelo)}
+
+  @media (prefers-reduced-motion:reduce){
+    .core::before,.radar::before{animation:none}
+    .core.hit,.core.miss{animation:none}
+  }
+  @media (max-width:480px){
+    .decoder .slot{width:44px;height:44px}
+    footer{right:50%;transform:translateX(50%)}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">SEQUÊNCIA <em>SECRETA</em></div>
+  <div style="display:flex;align-items:center;gap:8px">
+    <div class="session-tag" id="sessionTag">CONECTANDO…</div>
+    <button class="admin-link" id="adminLink">Admin</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- ============ AGUARDANDO SESSÃO ============ -->
+  <section class="screen active" id="screenWait">
+    <div class="radar"></div>
+    <h1>Aguardando liberação</h1>
+    <p class="sub">O administrador ainda não liberou uma sessão de jogo.<br>Esta tela será desbloqueada automaticamente assim que a sessão for aberta.</p>
+    <div class="waiting-note">Monitorando o sistema</div>
+  </section>
+
+  <!-- ============ JOGO ============ -->
+  <section class="screen" id="screenGame">
+    <h1>Decifre o código</h1>
+    <p class="sub">Toque nos núcleos na ordem correta. Cada acerto libera uma posição.</p>
+
+    <div class="circles">
+      <button class="core laranja" data-color="laranja" data-label="laranja" aria-label="Núcleo laranja"></button>
+      <button class="core azul" data-color="azul" data-label="azul" aria-label="Núcleo azul"></button>
+      <button class="core amarelo" data-color="amarelo" data-label="amarelo" aria-label="Núcleo amarelo"></button>
+    </div>
+
+    <div class="decoder" id="decoder">
+      <div class="slot"><span>01</span><div class="dot"></div></div>
+      <div class="slot"><span>02</span><div class="dot"></div></div>
+      <div class="slot"><span>03</span><div class="dot"></div></div>
+    </div>
+
+    <div class="feedback" id="feedback" role="status">Aguardando primeira tentativa…</div>
+    <div class="attempts" id="attempts">Tentativas: 0</div>
+  </section>
+
+  <!-- ============ VITÓRIA (aguarda nova sessão) ============ -->
+  <section class="screen" id="screenWin">
+    <div class="win-title">Acesso liberado</div>
+    <p class="sub">Sequência decifrada com sucesso.</p>
+    <div class="win-stats">
+      <div class="stat"><b id="statAttempts">0</b><span>Tentativas</span></div>
+      <div class="stat"><b id="statTime">0s</b><span>Tempo</span></div>
+    </div>
+    <div class="waiting-note">Aguardando o administrador liberar a nova sessão</div>
+  </section>
+
+  <!-- ============ ADMIN: PIN ============ -->
+  <section class="screen" id="screenPin">
+    <h1>Acesso restrito</h1>
+    <p class="sub">Informe o PIN do administrador para gerenciar as sessões.</p>
+    <div class="pin-box">
+      <input type="password" id="pinInput" maxlength="12" autocomplete="off" placeholder="PIN">
+      <button class="btn" id="btnPin">Entrar</button>
+    </div>
+    <div class="pin-error" id="pinError"></div>
+    <div class="btn-row" style="margin-top:18px">
+      <button class="btn ghost" id="btnBackPlayer1">Voltar ao jogo</button>
+    </div>
+  </section>
+
+  <!-- ============ ADMIN: PAINEL ============ -->
+  <section class="screen" id="screenAdmin" style="max-width:640px">
+    <h1>Painel do administrador</h1>
+    <p class="sub">Ao liberar uma nova sessão, uma nova sequência aleatória é sorteada e todos os jogadores conectados são desbloqueados em tempo real.</p>
+
+    <div class="btn-row" style="margin-bottom:20px">
+      <button class="btn" id="btnGenerate">Liberar nova sessão</button>
+      <button class="btn ghost" id="btnBackPlayer2">Voltar ao jogo</button>
+    </div>
+
+    <div id="adminResult" style="display:none">
+      <div class="admin-card">
+        <div class="card-label">Sessão ativa: <span id="adminSessionId" style="color:var(--text)"></span></div>
+        <div class="card-label" style="margin-top:10px">Sequência correta (confidencial)</div>
+        <div class="seq-view" id="seqView"></div>
+      </div>
+
+      <div class="admin-card">
+        <div class="card-label">Distribuição aos jogadores</div>
+        <div class="link-box">
+          <input type="text" id="sessionLink" readonly>
+          <button class="btn ghost" id="btnCopy">Copiar</button>
+        </div>
+        <div id="qrbox"></div>
+        <p class="hint">Compartilhe o link ou o QR code uma única vez — os jogadores permanecem conectados e recebem cada nova sessão automaticamente. A sequência não aparece na URL nem na tela do jogador.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FIREBASE NÃO CONFIGURADO ============ -->
+  <section class="screen" id="screenNoConfig" style="max-width:640px">
+    <h1>Configuração pendente</h1>
+    <p class="sub">
+      O Firebase ainda não foi configurado neste arquivo.<br><br>
+      Abra o arquivo <code>index.html</code>, localize o bloco <code>FIREBASE_CONFIG</code> no início do script
+      e cole as credenciais do seu projeto Firebase (instruções no README).
+    </p>
+  </section>
+
+</main>
+
+<footer>Powered by <em>TI Team Senac</em></footer>
+
+<script>
+(() => {
+  /* ============================================================
+     CONFIGURAÇÃO — cole aqui as credenciais do seu projeto
+     Firebase (Console > Configurações do projeto > Seus apps > Web).
+     O jogo usa apenas o Realtime Database.
+     ============================================================ */
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyCt4DQ1hdMO-PohCe7UfFPFCU3VvOdy--I",
+    authDomain: "sequencia-secreta.firebaseapp.com",
+    databaseURL: "https://sequencia-secreta-default-rtdb.firebaseio.com",
+    projectId: "sequencia-secreta",
+    appId: "1:790005129736:web:61c7acf178fffa670aa7bd"
+  };
+  const ADMIN_PIN = 'TISENAC';        // altere o PIN do administrador aqui
+  const DB_PATH = 'sequencia_secreta/sessao_atual';
+
+  const COLORS = ['laranja','azul','amarelo'];
+  const CSSVAR = {laranja:'#FF7A1A', azul:'#2E9BFF', amarelo:'#FFD23C'};
+
+  // ---------- utilidades ----------
+  function randomSeq(){
+    const a = [...COLORS];
+    for (let i = a.length - 1; i > 0; i--){
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  function newId(){
+    return Math.random().toString(36).slice(2, 8).toUpperCase();
+  }
+
+  // ---------- telas ----------
+  const screens = {};
+  ['screenWait','screenGame','screenWin','screenPin','screenAdmin','screenNoConfig']
+    .forEach(id => screens[id] = document.getElementById(id));
+  function show(id){
+    Object.values(screens).forEach(s => s.classList.remove('active'));
+    screens[id].classList.add('active');
+  }
+  const sessionTag = document.getElementById('sessionTag');
+  const feedback = document.getElementById('feedback');
+  const attemptsEl = document.getElementById('attempts');
+  const slots = [...document.querySelectorAll('.slot')];
+
+  // ---------- verificação de configuração ----------
+  const configured = FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.apiKey !== 'COLE_AQUI';
+  if (!configured){
+    show('screenNoConfig');
+    sessionTag.textContent = 'SEM CONFIG';
+    document.getElementById('adminLink').style.display = 'none';
+    return;
+  }
+
+  // ---------- Firebase ----------
+  firebase.initializeApp(FIREBASE_CONFIG);
+  const dbRef = firebase.database().ref(DB_PATH);
+
+  // ---------- estado do jogador ----------
+  let currentSession = null;   // {id, seq}
+  let step = 0;
+  let attempts = 0;
+  let startTime = 0;
+  let finishedId = null;       // sessão já concluída por este jogador
+  let adminMode = false;
+  let latestSession = null;    // última sessão recebida do banco
+
+  function startGame(session){
+    currentSession = session;
+    step = 0; attempts = 0; startTime = Date.now();
+    slots.forEach(s => {
+      s.classList.remove('filled');
+      const d = s.querySelector('.dot');
+      d.style.background = ''; d.style.color = '';
+    });
+    feedback.textContent = 'Aguardando primeira tentativa…';
+    feedback.className = 'feedback';
+    attemptsEl.textContent = 'Tentativas: 0';
+    sessionTag.textContent = 'SESSÃO ' + session.id;
+    show('screenGame');
+  }
+
+  function handleClick(color, btn){
+    if (!screens.screenGame.classList.contains('active') || !currentSession) return;
+    attempts++;
+    attemptsEl.textContent = 'Tentativas: ' + attempts;
+
+    if (color === currentSession.seq[step]){
+      btn.classList.remove('miss'); btn.classList.add('hit');
+      setTimeout(() => btn.classList.remove('hit'), 500);
+      const slot = slots[step];
+      const dot = slot.querySelector('.dot');
+      dot.style.background = CSSVAR[color];
+      dot.style.color = CSSVAR[color];
+      slot.classList.add('filled');
+      step++;
+      if (step >= currentSession.seq.length){
+        feedback.textContent = 'Sequência completa!';
+        feedback.className = 'feedback ok';
+        finishedId = currentSession.id;
+        const secs = Math.round((Date.now() - startTime) / 1000);
+        document.getElementById('statAttempts').textContent = attempts;
+        document.getElementById('statTime').textContent = secs + 's';
+        setTimeout(() => {
+          sessionTag.textContent = 'SESSÃO ' + currentSession.id + ' · CONCLUÍDA';
+          show('screenWin');
+        }, 700);
+      } else {
+        feedback.textContent = `Correto! Posição ${step} de 3 liberada.`;
+        feedback.className = 'feedback ok';
+      }
+    } else {
+      btn.classList.remove('hit'); btn.classList.add('miss');
+      setTimeout(() => btn.classList.remove('miss'), 400);
+      step = 0;
+      slots.forEach(s => s.classList.remove('filled'));
+      feedback.textContent = 'Cor fora da sequência. Tente novamente do início.';
+      feedback.className = 'feedback erro';
+    }
+  }
+
+  document.querySelectorAll('.core').forEach(btn => {
+    btn.addEventListener('click', () => handleClick(btn.dataset.color, btn));
+  });
+
+  // ---------- sincronização em tempo real ----------
+  function routePlayer(){
+    if (adminMode) return;
+    const session = latestSession;
+
+    if (!session || !Array.isArray(session.seq)){
+      sessionTag.textContent = 'SEM SESSÃO';
+      show('screenWait');
+      return;
+    }
+    if (session.id === finishedId){
+      // já concluiu esta sessão: permanece na vitória até nova liberação
+      return;
+    }
+    const inGame = screens.screenGame.classList.contains('active');
+    const sameSession = currentSession && currentSession.id === session.id;
+    if (inGame && sameSession) return;
+
+    startGame(session);
+  }
+
+  dbRef.on('value', snap => {
+    latestSession = snap.val();
+    routePlayer();
+    if (adminMode) refreshAdminView();
+  }, err => {
+    sessionTag.textContent = 'ERRO DE CONEXÃO';
+    console.error(err);
+  });
+
+  // ---------- admin ----------
+  document.getElementById('adminLink').addEventListener('click', () => {
+    if (adminMode){ show('screenAdmin'); return; }
+    document.getElementById('pinInput').value = '';
+    document.getElementById('pinError').textContent = '';
+    show('screenPin');
+  });
+  function backToPlayer(){
+    adminMode = false;
+    finishedId = null;
+    currentSession = null;
+    show('screenWait');
+    routePlayer();
+  }
+  document.getElementById('btnBackPlayer1').addEventListener('click', backToPlayer);
+  document.getElementById('btnBackPlayer2').addEventListener('click', backToPlayer);
+
+  function tryPin(){
+    const val = document.getElementById('pinInput').value.trim().toUpperCase();
+    if (val === ADMIN_PIN){
+      adminMode = true;
+      show('screenAdmin');
+      refreshAdminView();
+    } else {
+      document.getElementById('pinError').textContent = 'PIN incorreto.';
+    }
+  }
+  document.getElementById('btnPin').addEventListener('click', tryPin);
+  document.getElementById('pinInput').addEventListener('keydown', e => { if (e.key === 'Enter') tryPin(); });
+
+  const btnGenerate = document.getElementById('btnGenerate');
+  const adminResult = document.getElementById('adminResult');
+  const seqView = document.getElementById('seqView');
+  const linkInput = document.getElementById('sessionLink');
+  const qrbox = document.getElementById('qrbox');
+
+  function refreshAdminView(){
+    const session = latestSession;
+    if (session && Array.isArray(session.seq)){
+      document.getElementById('adminSessionId').textContent = session.id;
+      seqView.innerHTML = '';
+      session.seq.forEach((c, i) => {
+        const chip = document.createElement('div');
+        chip.className = 'seq-chip';
+        chip.innerHTML = `<div class="dot" style="background:${CSSVAR[c]};color:${CSSVAR[c]}"></div>${i + 1}º ${c}`;
+        seqView.appendChild(chip);
+        if (i < session.seq.length - 1){
+          const arrow = document.createElement('span');
+          arrow.className = 'seq-arrow';
+          arrow.textContent = '→';
+          seqView.appendChild(arrow);
+        }
+      });
+      const url = location.href.split('?')[0].split('#')[0];
+      linkInput.value = url;
+      qrbox.innerHTML = '';
+      new QRCode(qrbox, { text: url, width: 180, height: 180, correctLevel: QRCode.CorrectLevel.M });
+      adminResult.style.display = 'block';
+      sessionTag.textContent = 'ADMIN · SESSÃO ' + session.id;
+      btnGenerate.textContent = 'Liberar nova sessão';
+    } else {
+      adminResult.style.display = 'none';
+      sessionTag.textContent = 'ADMIN · SEM SESSÃO';
+      btnGenerate.textContent = 'Liberar primeira sessão';
+    }
+  }
+
+  btnGenerate.addEventListener('click', async () => {
+    btnGenerate.disabled = true;
+    const session = { id: newId(), seq: randomSeq(), createdAt: Date.now() };
+    try{
+      await dbRef.set(session);
+      // a atualização visual chega pelo listener on('value')
+    }catch(e){
+      alert('Não foi possível gravar a sessão. Verifique as regras do Realtime Database.');
+      console.error(e);
+    }
+    btnGenerate.disabled = false;
+  });
+
+  document.getElementById('btnCopy').addEventListener('click', async () => {
+    try{
+      await navigator.clipboard.writeText(linkInput.value);
+      document.getElementById('btnCopy').textContent = 'Copiado!';
+      setTimeout(() => document.getElementById('btnCopy').textContent = 'Copiar', 1600);
+    }catch(e){
+      linkInput.select();
+      document.execCommand('copy');
+    }
+  });
+})();
+</script>
+</body>
+</html>
